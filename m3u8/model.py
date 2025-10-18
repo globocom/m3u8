@@ -20,122 +20,196 @@ class MalformedPlaylistError(Exception):
     pass
 
 
+"""Serialization Classes"""
+
+class M3U8Serializer:
+    """Responsável apenas pela serialização do objeto M3U8"""
+    
+    @staticmethod
+    def serialize(m3u8_obj, timespec="milliseconds", infspec="auto"):
+        output = ["#EXTM3U"]
+        
+        if m3u8_obj.content_steering:
+            output.append(str(m3u8_obj.content_steering))
+        if m3u8_obj.media_sequence:
+            output.append("#EXT-X-MEDIA-SEQUENCE:" + str(m3u8_obj.media_sequence))
+        if m3u8_obj.discontinuity_sequence:
+            output.append(f"#EXT-X-DISCONTINUITY-SEQUENCE:{m3u8_obj.discontinuity_sequence}")
+        if m3u8_obj.allow_cache:
+            output.append("#EXT-X-ALLOW-CACHE:" + m3u8_obj.allow_cache.upper())
+        if m3u8_obj.version:
+            output.append("#EXT-X-VERSION:" + str(m3u8_obj.version))
+        if m3u8_obj.is_independent_segments:
+            output.append("#EXT-X-INDEPENDENT-SEGMENTS")
+        if m3u8_obj.target_duration:
+            output.append("#EXT-X-TARGETDURATION:" + number_to_string(m3u8_obj.target_duration))
+        if not (m3u8_obj.playlist_type is None or m3u8_obj.playlist_type == ""):
+            output.append("#EXT-X-PLAYLIST-TYPE:%s" % str(m3u8_obj.playlist_type).upper())
+        if m3u8_obj.start:
+            output.append(str(m3u8_obj.start))
+        if m3u8_obj.is_i_frames_only:
+            output.append("#EXT-X-I-FRAMES-ONLY")
+        if m3u8_obj.is_images_only:
+            output.append("#EXT-X-IMAGES-ONLY")
+        if m3u8_obj.server_control:
+            output.append(str(m3u8_obj.server_control))
+        if m3u8_obj.is_variant:
+            if m3u8_obj.media:
+                output.append(str(m3u8_obj.media))
+            output.append(str(m3u8_obj.playlists))
+            if m3u8_obj.iframe_playlists:
+                output.append(str(m3u8_obj.iframe_playlists))
+            if m3u8_obj.image_playlists:
+                output.append(str(m3u8_obj.image_playlists))
+        if m3u8_obj.part_inf:
+            output.append(str(m3u8_obj.part_inf))
+        if m3u8_obj.skip:
+            output.append(str(m3u8_obj.skip))
+        if m3u8_obj.session_data:
+            output.append(str(m3u8_obj.session_data))
+
+        for key in m3u8_obj.session_keys:
+            output.append(str(key))
+
+        output.append(m3u8_obj.segments.dumps(timespec, infspec))
+
+        if m3u8_obj.preload_hint:
+            output.append(str(m3u8_obj.preload_hint))
+
+        if m3u8_obj.rendition_reports:
+            output.append(str(m3u8_obj.rendition_reports))
+
+        if m3u8_obj.is_endlist:
+            output.append("#EXT-X-ENDLIST")
+
+        # ensure that the last line is terminated correctly
+        if output[-1] and not output[-1].endswith("\n"):
+            output.append("")
+
+        return "\n".join(output)
+
+
+class SegmentSerializer:
+    """Only responsible for serializing Segment."""
+    
+    @staticmethod
+    def serialize(segment, last_segment=None, timespec="milliseconds", infspec="auto"):
+        output = []
+
+        if last_segment and segment.key != last_segment.key:
+            output.append(str(segment.key))
+            output.append("\n")
+        else:
+            if segment.key and last_segment is None:
+                output.append(str(segment.key))
+                output.append("\n")
+
+        if segment.init_section:
+            if (not last_segment) or (segment.init_section != last_segment.init_section):
+                output.append(str(segment.init_section))
+                output.append("\n")
+
+        if segment.discontinuity:
+            output.append("#EXT-X-DISCONTINUITY\n")
+        if segment.program_date_time:
+            output.append(
+                "#EXT-X-PROGRAM-DATE-TIME:%s\n"
+                % format_date_time(segment.program_date_time, timespec=timespec)
+            )
+
+        if len(segment.dateranges):
+            output.append(str(segment.dateranges))
+            output.append("\n")
+
+        if segment.cue_out_start:
+            if segment.oatcls_scte35:
+                output.append(f"{ext_oatcls_scte35}:{segment.oatcls_scte35}\n")
+
+            if segment.asset_metadata:
+                asset_suffix = []
+                for metadata_key, metadata_value in segment.asset_metadata.items():
+                    asset_suffix.append(f"{metadata_key.upper()}={metadata_value}")
+                output.append(f"{ext_x_asset}:{','.join(asset_suffix)}\n")
+
+            prefix = ":DURATION=" if segment.cue_out_explicitly_duration else ":"
+            cue_info = f"{prefix}{segment.scte35_duration}" if segment.scte35_duration else ""
+            output.append(f"#EXT-X-CUE-OUT{cue_info}\n")
+        elif segment.cue_out:
+            cue_out_cont_suffix = []
+            if segment.scte35_elapsedtime:
+                cue_out_cont_suffix.append(f"ElapsedTime={segment.scte35_elapsedtime}")
+            if segment.scte35_duration:
+                cue_out_cont_suffix.append(f"Duration={segment.scte35_duration}")
+            if segment.scte35:
+                cue_out_cont_suffix.append(f"SCTE35={segment.scte35}")
+
+            if cue_out_cont_suffix:
+                cue_out_cont_suffix = ":" + ",".join(cue_out_cont_suffix)
+            else:
+                cue_out_cont_suffix = ""
+            output.append(f"#EXT-X-CUE-OUT-CONT{cue_out_cont_suffix}\n")
+        elif segment.cue_in:
+            output.append("#EXT-X-CUE-IN\n")
+        elif segment.oatcls_scte35:
+            output.append(f"{ext_oatcls_scte35}:{segment.oatcls_scte35}\n")
+
+        if segment.parts:
+            output.append(str(segment.parts))
+            output.append("\n")
+
+        if segment.uri:
+            if segment.duration is not None:
+                if infspec == "milliseconds":
+                    duration = f"{segment.duration:.3f}"
+                elif infspec == "microseconds":
+                    duration = f"{segment.duration:.6f}"
+                else:
+                    duration = number_to_string(segment.duration)
+                output.append("#EXTINF:%s," % duration)
+                if segment.title:
+                    output.append(segment.title)
+                output.append("\n")
+
+            if segment.byterange:
+                output.append("#EXT-X-BYTERANGE:%s\n" % segment.byterange)
+
+            if segment.bitrate:
+                output.append("#EXT-X-BITRATE:%d\n" % segment.bitrate)
+
+            if segment.gap_tag:
+                output.append("#EXT-X-GAP\n")
+
+            output.append(segment.uri)
+
+        return "".join(output)
+
+"""SRP: File Handler"""
+
+class M3U8FileHandler:
+    """Responsável apenas por operações de arquivo"""
+    
+    @staticmethod
+    def save(m3u8_obj, filename):
+        M3U8FileHandler._create_sub_directories(filename)
+        with open(filename, "w") as fileobj:
+            fileobj.write(m3u8_obj.dumps())
+
+    @staticmethod
+    def _create_sub_directories(filename):
+        if not os.path.isabs(filename):
+            filename = os.path.join(os.getcwd(), filename)
+
+        basename = os.path.dirname(filename)
+        if basename:
+            os.makedirs(basename, exist_ok=True)
+
+
+==========================================================================
+
 class M3U8:
     """
     Represents a single M3U8 playlist. Should be instantiated with
     the content as string.
-
-    Parameters:
-
-     `content`
-       the m3u8 content as string
-
-     `base_path`
-       all urls (key and segments url) will be updated with this base_path,
-       ex.:
-           base_path = "http://videoserver.com/hls"
-
-            /foo/bar/key.bin           -->  http://videoserver.com/hls/key.bin
-            http://vid.com/segment1.ts -->  http://videoserver.com/hls/segment1.ts
-
-       can be passed as parameter or setted as an attribute to ``M3U8`` object.
-     `base_uri`
-      uri the playlist comes from. it is propagated to SegmentList and Key
-      ex.: http://example.com/path/to
-
-    Attributes:
-
-     `keys`
-       Returns the list of `Key` objects used to encrypt the segments from m3u8.
-       It covers the whole list of possible situations when encryption either is
-       used or not.
-
-       1. No encryption.
-       `keys` list will only contain a `None` element.
-
-       2. Encryption enabled for all segments.
-       `keys` list will contain the key used for the segments.
-
-       3. No encryption for first element(s), encryption is applied afterwards
-       `keys` list will contain `None` and the key used for the rest of segments.
-
-       4. Multiple keys used during the m3u8 manifest.
-       `keys` list will contain the key used for each set of segments.
-
-     `session_keys`
-       Returns the list of `SessionKey` objects used to encrypt multiple segments from m3u8.
-
-     `segments`
-       a `SegmentList` object, represents the list of `Segment`s from this playlist
-
-     `is_variant`
-        Returns true if this M3U8 is a variant playlist, with links to
-        other M3U8s with different bitrates.
-
-        If true, `playlists` is a list of the playlists available,
-        and `iframe_playlists` is a list of the i-frame playlists available.
-
-     `is_endlist`
-        Returns true if EXT-X-ENDLIST tag present in M3U8.
-        http://tools.ietf.org/html/draft-pantos-http-live-streaming-07#section-3.3.8
-
-      `playlists`
-        If this is a variant playlist (`is_variant` is True), returns a list of
-        Playlist objects
-
-      `iframe_playlists`
-        If this is a variant playlist (`is_variant` is True), returns a list of
-        IFramePlaylist objects
-
-      `playlist_type`
-        A lower-case string representing the type of the playlist, which can be
-        one of VOD (video on demand) or EVENT.
-
-      `media`
-        If this is a variant playlist (`is_variant` is True), returns a list of
-        Media objects
-
-      `target_duration`
-        Returns the EXT-X-TARGETDURATION as an integer
-        http://tools.ietf.org/html/draft-pantos-http-live-streaming-07#section-3.3.2
-
-      `media_sequence`
-        Returns the EXT-X-MEDIA-SEQUENCE as an integer
-        http://tools.ietf.org/html/draft-pantos-http-live-streaming-07#section-3.3.3
-
-      `program_date_time`
-        Returns the EXT-X-PROGRAM-DATE-TIME as a string
-        http://tools.ietf.org/html/draft-pantos-http-live-streaming-07#section-3.3.5
-
-      `version`
-        Return the EXT-X-VERSION as is
-
-      `allow_cache`
-        Return the EXT-X-ALLOW-CACHE as is
-
-      `files`
-        Returns an iterable with all files from playlist, in order. This includes
-        segments and key uri, if present.
-
-      `base_uri`
-        It is a property (getter and setter) used by
-        SegmentList and Key to have absolute URIs.
-
-      `is_i_frames_only`
-        Returns true if EXT-X-I-FRAMES-ONLY tag present in M3U8.
-        http://tools.ietf.org/html/draft-pantos-http-live-streaming-07#section-3.3.12
-
-      `is_independent_segments`
-        Returns true if EXT-X-INDEPENDENT-SEGMENTS tag present in M3U8.
-        https://tools.ietf.org/html/draft-pantos-http-live-streaming-13#section-3.4.16
-
-      `image_playlists`
-        If this is a variant playlist (`is_variant` is True), returns a list of
-        ImagePlaylist objects
-
-      `is_images_only`
-        Returns true if EXT-X-IMAGES-ONLY tag present in M3U8.
-        https://github.com/image-media-playlist/spec/blob/master/image_media_playlist_v0_4.pdf
     """
 
     simple_attributes = (
@@ -175,6 +249,7 @@ class M3U8:
         self.base_path = base_path
 
     def _initialize_attributes(self):
+        # ... (mantido igual para compatibilidade)
         self.keys = [
             Key(base_uri=self.base_uri, **params) if params else None
             for params in self.data.get("keys", [])
@@ -202,7 +277,6 @@ class M3U8:
 
         self.files = []
         for key in self.keys:
-            # Avoid None key, it could be the first one, don't repeat them
             if key and key.uri not in self.files:
                 self.files.append(key.uri)
         self.files.extend(self.segments.uri)
@@ -339,6 +413,7 @@ class M3U8:
         if self.content_steering:
             self.content_steering.base_path = self._base_path
 
+    # Métodos de adição (mantidos para compatibilidade)
     def add_playlist(self, playlist):
         self.is_variant = True
         self.playlists.append(playlist)
@@ -362,164 +437,18 @@ class M3U8:
     def add_rendition_report(self, report):
         self.rendition_reports.append(report)
 
+    # SRP: Serialização delegada
     def dumps(self, timespec="milliseconds", infspec="auto"):
-        """
-        Returns the current m3u8 as a string.
-        You could also use unicode(<this obj>) or str(<this obj>)
-        """
-        output = ["#EXTM3U"]
-        if self.content_steering:
-            output.append(str(self.content_steering))
-        if self.media_sequence:
-            output.append("#EXT-X-MEDIA-SEQUENCE:" + str(self.media_sequence))
-        if self.discontinuity_sequence:
-            output.append(
-                f"#EXT-X-DISCONTINUITY-SEQUENCE:{self.discontinuity_sequence}"
-            )
-        if self.allow_cache:
-            output.append("#EXT-X-ALLOW-CACHE:" + self.allow_cache.upper())
-        if self.version:
-            output.append("#EXT-X-VERSION:" + str(self.version))
-        if self.is_independent_segments:
-            output.append("#EXT-X-INDEPENDENT-SEGMENTS")
-        if self.target_duration:
-            output.append(
-                "#EXT-X-TARGETDURATION:" + number_to_string(self.target_duration)
-            )
-        if not (self.playlist_type is None or self.playlist_type == ""):
-            output.append("#EXT-X-PLAYLIST-TYPE:%s" % str(self.playlist_type).upper())
-        if self.start:
-            output.append(str(self.start))
-        if self.is_i_frames_only:
-            output.append("#EXT-X-I-FRAMES-ONLY")
-        if self.is_images_only:
-            output.append("#EXT-X-IMAGES-ONLY")
-        if self.server_control:
-            output.append(str(self.server_control))
-        if self.is_variant:
-            if self.media:
-                output.append(str(self.media))
-            output.append(str(self.playlists))
-            if self.iframe_playlists:
-                output.append(str(self.iframe_playlists))
-            if self.image_playlists:
-                output.append(str(self.image_playlists))
-        if self.part_inf:
-            output.append(str(self.part_inf))
-        if self.skip:
-            output.append(str(self.skip))
-        if self.session_data:
-            output.append(str(self.session_data))
+        return M3U8Serializer.serialize(self, timespec, infspec)
 
-        for key in self.session_keys:
-            output.append(str(key))
-
-        output.append(self.segments.dumps(timespec, infspec))
-
-        if self.preload_hint:
-            output.append(str(self.preload_hint))
-
-        if self.rendition_reports:
-            output.append(str(self.rendition_reports))
-
-        if self.is_endlist:
-            output.append("#EXT-X-ENDLIST")
-
-        # ensure that the last line is terminated correctly
-        if output[-1] and not output[-1].endswith("\n"):
-            output.append("")
-
-        return "\n".join(output)
-
+    # SRP: File operations delegadas
     def dump(self, filename):
-        """
-        Saves the current m3u8 to ``filename``
-        """
-        self._create_sub_directories(filename)
-
-        with open(filename, "w") as fileobj:
-            fileobj.write(self.dumps())
-
-    def _create_sub_directories(self, filename):
-        if not os.path.isabs(filename):
-            filename = os.path.join(os.getcwd(), filename)
-
-        basename = os.path.dirname(filename)
-        if basename:
-            os.makedirs(basename, exist_ok=True)
+        M3U8FileHandler.save(self, filename)
 
 
 class Segment(BasePathMixin):
     """
     A video segment from a M3U8 playlist
-
-    `uri`
-      a string with the segment uri
-
-    `title`
-      title attribute from EXTINF parameter
-
-    `program_date_time`
-      Returns the EXT-X-PROGRAM-DATE-TIME as a datetime. This field is only set
-      if EXT-X-PROGRAM-DATE-TIME exists for this segment
-      http://tools.ietf.org/html/draft-pantos-http-live-streaming-07#section-3.3.5
-
-    `current_program_date_time`
-      Returns a datetime of this segment, either the value of `program_date_time`
-      when EXT-X-PROGRAM-DATE-TIME is set or a calculated value based on previous
-      segments' EXT-X-PROGRAM-DATE-TIME and EXTINF values
-
-    `discontinuity`
-      Returns a boolean indicating if a EXT-X-DISCONTINUITY tag exists
-      http://tools.ietf.org/html/draft-pantos-http-live-streaming-13#section-3.4.11
-
-    `cue_out`
-      Returns a boolean indicating if a EXT-X-CUE-OUT-CONT tag exists
-      Note: for backwards compatibility, this will be True when cue_out_start
-            is True, even though this tag did not exist in the input, and
-            EXT-X-CUE-OUT-CONT will not exist in the output
-
-    `cue_out_start`
-      Returns a boolean indicating if a EXT-X-CUE-OUT tag exists
-
-    `cue_out_explicitly_duration`
-      Returns a boolean indicating if a EXT-X-CUE-OUT have the DURATION parameter when parsing
-
-    `cue_in`
-      Returns a boolean indicating if a EXT-X-CUE-IN tag exists
-
-    `scte35`
-      Base64 encoded SCTE35 metadata if available
-
-    `scte35_duration`
-      Planned SCTE35 duration
-
-    `duration`
-      duration attribute from EXTINF parameter
-
-    `base_uri`
-      uri the key comes from in URI hierarchy. ex.: http://example.com/path/to
-
-    `bitrate`
-      bitrate attribute from EXT-X-BITRATE parameter
-
-    `byterange`
-      byterange attribute from EXT-X-BYTERANGE parameter
-
-    `key`
-      Key used to encrypt the segment (EXT-X-KEY)
-
-    `parts`
-      partial segments that make up this segment
-
-    `dateranges`
-      any dateranges that should  precede the segment
-
-    `gap_tag`
-      GAP tag indicates that a Media Segment is missing
-
-    `custom_parser_values`
-        Additional values which custom_tags_parser might store per segment
     """
 
     def __init__(
@@ -589,96 +518,9 @@ class Segment(BasePathMixin):
     def add_part(self, part):
         self.parts.append(part)
 
+    # SRP: Serialização delegada
     def dumps(self, last_segment, timespec="milliseconds", infspec="auto"):
-        output = []
-
-        if last_segment and self.key != last_segment.key:
-            output.append(str(self.key))
-            output.append("\n")
-        else:
-            # The key must be checked anyway now for the first segment
-            if self.key and last_segment is None:
-                output.append(str(self.key))
-                output.append("\n")
-
-        if self.init_section:
-            if (not last_segment) or (self.init_section != last_segment.init_section):
-                output.append(str(self.init_section))
-                output.append("\n")
-
-        if self.discontinuity:
-            output.append("#EXT-X-DISCONTINUITY\n")
-        if self.program_date_time:
-            output.append(
-                "#EXT-X-PROGRAM-DATE-TIME:%s\n"
-                % format_date_time(self.program_date_time, timespec=timespec)
-            )
-
-        if len(self.dateranges):
-            output.append(str(self.dateranges))
-            output.append("\n")
-
-        if self.cue_out_start:
-            if self.oatcls_scte35:
-                output.append(f"{ext_oatcls_scte35}:{self.oatcls_scte35}\n")
-
-            if self.asset_metadata:
-                asset_suffix = []
-                for metadata_key, metadata_value in self.asset_metadata.items():
-                    asset_suffix.append(f"{metadata_key.upper()}={metadata_value}")
-                output.append(f"{ext_x_asset}:{','.join(asset_suffix)}\n")
-
-            prefix = ":DURATION=" if self.cue_out_explicitly_duration else ":"
-            cue_info = f"{prefix}{self.scte35_duration}" if self.scte35_duration else ""
-            output.append(f"#EXT-X-CUE-OUT{cue_info}\n")
-        elif self.cue_out:
-            cue_out_cont_suffix = []
-            if self.scte35_elapsedtime:
-                cue_out_cont_suffix.append(f"ElapsedTime={self.scte35_elapsedtime}")
-            if self.scte35_duration:
-                cue_out_cont_suffix.append(f"Duration={self.scte35_duration}")
-            if self.scte35:
-                cue_out_cont_suffix.append(f"SCTE35={self.scte35}")
-
-            if cue_out_cont_suffix:
-                cue_out_cont_suffix = ":" + ",".join(cue_out_cont_suffix)
-            else:
-                cue_out_cont_suffix = ""
-            output.append(f"#EXT-X-CUE-OUT-CONT{cue_out_cont_suffix}\n")
-        elif self.cue_in:
-            output.append("#EXT-X-CUE-IN\n")
-        elif self.oatcls_scte35:
-            output.append(f"{ext_oatcls_scte35}:{self.oatcls_scte35}\n")
-
-        if self.parts:
-            output.append(str(self.parts))
-            output.append("\n")
-
-        if self.uri:
-            if self.duration is not None:
-                if infspec == "milliseconds":
-                    duration = f"{self.duration:.3f}"
-                elif infspec == "microseconds":
-                    duration = f"{self.duration:.6f}"
-                else:
-                    duration = number_to_string(self.duration)
-                output.append("#EXTINF:%s," % duration)
-                if self.title:
-                    output.append(self.title)
-                output.append("\n")
-
-            if self.byterange:
-                output.append("#EXT-X-BYTERANGE:%s\n" % self.byterange)
-
-            if self.bitrate:
-                output.append("#EXT-X-BITRATE:%d\n" % self.bitrate)
-
-            if self.gap_tag:
-                output.append("#EXT-X-GAP\n")
-
-            output.append(self.uri)
-
-        return "".join(output)
+        return SegmentSerializer.serialize(self, last_segment, timespec, infspec)
 
     def __str__(self):
         return self.dumps(None)
