@@ -17,7 +17,36 @@ class DefaultHTTPClient:
         base_uri = urljoin(resource.geturl(), ".")
 
         if resource.info().get("Content-Encoding") == "gzip":
-            content = gzip.decompress(resource.read()).decode(
+            compressed_chunks = []
+            total_compressed = 0
+            suspicious_pattern_detected = False
+            
+            while True:
+                chunk = resource.read(8192)
+                if not chunk:
+                    break
+                compressed_chunks.append(chunk)
+                total_compressed += len(chunk)
+                if total_compressed % 8192 == 0:  
+                    test_data = b''.join(compressed_chunks)
+                    try:
+                        partial_decompressed = gzip.decompress(test_data)
+                        current_ratio = len(partial_decompressed) / total_compressed
+                        if len(partial_decompressed) > total_compressed * 100: 
+                            suspicious_pattern_detected = True
+                        if len(partial_decompressed) > 100 * 1024 * 1024:  
+                            raise ValueError(f"ZIP Bomb detected: decompressed data too large")
+                            
+                    except Exception as e:
+                        pass
+            
+            compressed_data = b''.join(compressed_chunks)
+            decompressed_data = gzip.decompress(compressed_data)
+            final_ratio = len(decompressed_data) / len(compressed_data)
+            if final_ratio > 500 or suspicious_pattern_detected:
+                raise ValueError(f"ZIP Bomb detected: compression ratio {final_ratio:.0f}:1")
+                
+            content = decompressed_data.decode(
                 resource.headers.get_content_charset(failobj="utf-8")
             )
         else:
