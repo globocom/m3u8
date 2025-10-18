@@ -61,3 +61,21 @@ class TestDefaultHTTPClient(unittest.TestCase):
 
         self.assertEqual(content, "playlist proxied content")
         self.assertEqual(base_uri, "http://example.com/")
+
+    @patch("urllib.request.OpenerDirector.open")
+    def test_download_with_ssl_verification_disabled(self, mock_open):
+        client = DefaultHTTPClient()
+        mock_response = Mock(spec=HTTPResponse)
+        mock_response.read.return_value = b"playlist insecure content"
+        mock_response.info.return_value = {}
+        mock_response.geturl.return_value = "http://example.com/index.m3u8"
+        mock_response.headers = MockHeaders()
+        mock_open.return_value = mock_response
+
+        content, base_uri = client.download(
+            "http://example.com/index.m3u8",
+            verify_ssl=False, 
+        )
+
+        self.assertEqual(content, "playlist insecure content")
+        self.assertEqual(base_uri, "http://example.com/")

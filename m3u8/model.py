@@ -1653,10 +1653,6 @@ def quoted(string):
 
 def number_to_string(number):
     with decimal.localcontext() as ctx:
-        ctx.prec = 20  # set floating point precision
+        ctx.prec = 20
         d = decimal.Decimal(str(number))
-        return str(
-            d.quantize(decimal.Decimal(1))
-            if d == d.to_integral_value()
-            else d.normalize()
-        )
+        return str(d.quantize(decimal.Decimal(1)) if d == d.to_integral_value() else d.normalize())
