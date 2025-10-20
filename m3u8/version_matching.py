@@ -5,8 +5,7 @@ from m3u8.version_matching_rules import VersionMatchingError, available_rules
 def get_version(file_lines: list[str]):
     for line in file_lines:
         if line.startswith(protocol.ext_x_version):
-            version = line.split(":")[1]
-            return float(version)
+            return int(line.split(":", 1)[1].strip())
 
     return None
 

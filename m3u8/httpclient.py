@@ -8,11 +8,19 @@ class DefaultHTTPClient:
     def __init__(self, proxies=None):
         self.proxies = proxies
 
-    def download(self, uri, timeout=None, headers={}, verify_ssl=True):
+    def download(self, uri, timeout=None, headers=None, verify_ssl=True):
+        # Normalize headers to list of (name, value) pairs
+        if headers is None:
+            header_items = []
+        elif isinstance(headers, dict):
+            header_items = list(headers.items())
+        else:
+            header_items = list(headers)
+
         proxy_handler = urllib.request.ProxyHandler(self.proxies)
         https_handler = HTTPSHandler(verify_ssl=verify_ssl)
         opener = urllib.request.build_opener(proxy_handler, https_handler)
-        opener.addheaders = headers.items()
+        opener.addheaders = header_items
         resource = opener.open(uri, timeout=timeout)
         base_uri = urljoin(resource.geturl(), ".")
 

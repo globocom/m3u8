@@ -283,8 +283,7 @@ class M3U8:
             base_uri=self.base_uri, **content_steering
         )
 
-    def __unicode__(self):
-        return self.dumps()
+
 
     @property
     def base_uri(self):
@@ -1160,7 +1159,7 @@ class StreamInfo:
         if self.stable_variant_id is not None:
             stream_inf.append("STABLE-VARIANT-ID=" + quoted(self.stable_variant_id))
         if self.req_video_layout is not None:
-            stream_inf.append("REQ-VIDEO_LAYOUT=" + quoted(self.req_video_layout))
+            stream_inf.append(denormalize_attribute("req_video_layout") + "=" + quoted(self.req_video_layout))
         return ",".join(stream_inf)
 
 
