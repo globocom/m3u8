@@ -4,12 +4,14 @@ from setuptools import setup
 
 long_description = None
 if exists("README.md"):
-    with open("README.md") as file:
+    with open("README.md", encoding="utf-8") as file:
         long_description = file.read()
 
-install_reqs = [
-    req for req in open(abspath(join(dirname(__file__), "requirements.txt")))
-]
+def parse_requirements(path):
+    with open(abspath(join(dirname(__file__), path)), encoding="utf-8") as f:
+        return [ln.strip() for ln in f if ln.strip() and not ln.strip().startswith("#")]
+
+install_reqs = parse_requirements("requirements.txt")
 
 setup(
     name="m3u8",
