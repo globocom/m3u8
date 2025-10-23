@@ -26,3 +26,14 @@ M3U8_RULE_BYTE_RANGE = """
 #EXTINF: 10.0,
 https://example.com/segment1.ts
 """
+
+# Should not have multiple version tags
+M3U8_RULE_MULTIPLE_VERSIONS = """
+#EXTM3U
+#EXT-X-VERSION: 3
+#EXT-X-BYTERANGE: 200000@1000
+#EXT-X-TARGETDURATION: 10
+#EXT-X-VERSION: 4
+#EXTINF: 10.0,
+https://example.com/segment1.ts
+"""
