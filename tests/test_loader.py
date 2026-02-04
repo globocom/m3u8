@@ -126,7 +126,7 @@ def test_there_should_not_be_absolute_uris_with_loads():
         content = f.read()
     obj = m3u8.loads(content)
     with pytest.raises(ValueError) as e:
-        obj.keys[0].absolute_uri
+        obj.keys[0][0].absolute_uri
     assert str(e.value) == "There can not be `absolute_uri` with no `base_uri` set"
 
 
@@ -160,3 +160,8 @@ def test_windows_paths():
         obj = m3u8.load(file_path)
     assert obj.segments[0].uri == "C:\\HLS Video\\test1.ts"
     assert obj.segments[0].absolute_uri == "C:\\HLS Video\\test1.ts"
+
+def test_multi_keys():
+    obj = m3u8.load("tests/playlists/multi_keys.m3u8")
+    print(obj.keys)
+    obj.dump("local/output/multi_keys_output.m3u8")
