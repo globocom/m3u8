@@ -114,8 +114,9 @@ class M3U8:
         Return the EXT-X-ALLOW-CACHE as is
 
       `files`
-        Returns an iterable with all files from playlist, in order. This includes
-        segments and key uri, if present.
+        Returns an iterable with all files from playlist, in order.
+        This includes segments and key URI, if present.
+        The files are all absolute URIs.
 
       `base_uri`
         It is a property (getter and setter) used by
@@ -199,9 +200,10 @@ class M3U8:
         self.files = []
         for key in self.keys:
             # Avoid None key, it could be the first one, don't repeat them
-            if key and key.uri not in self.files:
-                self.files.append(key.uri)
-        self.files.extend(self.segments.uri)
+            uri = key.absolute_uri
+            if key and uri not in self.files:
+                self.files.append(uri)
+        self.files.extend(self.segments.absolute_uri)
 
         self.media = MediaList(
             [
