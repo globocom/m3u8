@@ -167,10 +167,6 @@ class M3U8:
         else:
             self.data = {}
         self._base_uri = base_uri
-        if self._base_uri:
-            if not self._base_uri.endswith("/"):
-                self._base_uri += "/"
-
         self._initialize_attributes()
         self.base_path = base_path
 
