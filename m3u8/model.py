@@ -1,6 +1,7 @@
 # Copyright 2014 Globo.com Player authors. All rights reserved.
 # Use of this source code is governed by a MIT License
 # license that can be found in the LICENSE file.
+import datetime as _datetime
 import decimal
 import os
 
@@ -1472,11 +1473,21 @@ class DateRange:
         # https://tools.ietf.org/html/rfc8216#section-8.10), and also by
         # real-world implementations, so we make it optional here
         if self.start_date:
-            daterange.append("START-DATE=" + quoted(self.start_date))
+            start_date_str = (
+                format_date_time(self.start_date)
+                if isinstance(self.start_date, _datetime.datetime)
+                else self.start_date
+            )
+            daterange.append("START-DATE=" + quoted(start_date_str))
         if self.class_:
             daterange.append("CLASS=" + quoted(self.class_))
         if self.end_date:
-            daterange.append("END-DATE=" + quoted(self.end_date))
+            end_date_str = (
+                format_date_time(self.end_date)
+                if isinstance(self.end_date, _datetime.datetime)
+                else self.end_date
+            )
+            daterange.append("END-DATE=" + quoted(end_date_str))
         if self.duration:
             daterange.append("DURATION=" + number_to_string(self.duration))
         if self.planned_duration:
