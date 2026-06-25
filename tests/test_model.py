@@ -1528,6 +1528,19 @@ def test_daterange_enddate_sctecmd():
     assert expected in result
 
 
+def test_daterange_datetime_uses_iso8601_t_separator():
+    # When start_date or end_date is a datetime object, dumps() must use the
+    # ISO-8601 'T' date/time separator, not the space Python's str() produces.
+    start = datetime.datetime(1970, 1, 1, 0, 0, 8, tzinfo=datetime.timezone.utc)
+    end = datetime.datetime(1970, 1, 1, 0, 0, 24, tzinfo=datetime.timezone.utc)
+    dr = DateRange(id="repro", start_date=start, end_date=end, duration=16.0)
+    result = dr.dumps()
+    assert 'START-DATE="1970-01-01T00:00:08+00:00"' in result
+    assert 'END-DATE="1970-01-01T00:00:24+00:00"' in result
+    # Ensure no space separator leaks in
+    assert "1970-01-01 " not in result
+
+
 def test_daterange_in_parts():
     obj = m3u8.M3U8(playlists.DATERANGE_IN_PART_PLAYLIST)
 
