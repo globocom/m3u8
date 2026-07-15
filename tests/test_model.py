@@ -42,6 +42,12 @@ def test_base_path_playlist_with_slash_in_query_string():
     )
 
 
+def test_base_path_ignores_slash_in_uri_fragment():
+    segment = Segment(uri="video/segment.ts#fragment/path")
+
+    assert segment.base_path == "video"
+
+
 def test_target_duration_attribute():
     obj = m3u8.M3U8(playlists.SIMPLE_PLAYLIST)
     mock_parser_data(obj, {"targetduration": "1234567"})

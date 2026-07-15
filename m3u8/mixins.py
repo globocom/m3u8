@@ -26,8 +26,8 @@ class BasePathMixin:
         return dirname(self.get_path_from_uri())
 
     def get_path_from_uri(self):
-        """Some URIs have a slash in the query string."""
-        return self.uri.split("?")[0]
+        """Some URIs have a slash in the query string or fragment."""
+        return urlsplit(self.uri).path
 
     @base_path.setter
     def base_path(self, newbase_path):
