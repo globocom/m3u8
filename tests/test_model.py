@@ -1266,6 +1266,33 @@ def test_start_with_precise():
     assert ext_x_start + ":TIME-OFFSET=10.5,PRECISE=YES\n" in obj.dumps()
 
 
+def test_dump_group_references_added_after_parsing():
+    obj = m3u8.loads("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nvideo.m3u8\n")
+    info = obj.playlists[0].stream_info
+    for kind in ("audio", "video", "subtitles"):
+        obj.add_media(
+            Media(type=kind.upper(), group_id=kind, name="English", uri=kind + ".m3u8")
+        )
+        setattr(info, kind, kind)
+
+    dumped = obj.dumps()
+    parsed = m3u8.loads(dumped)
+    for kind in ("audio", "video", "subtitles"):
+        assert getattr(parsed.playlists[0].stream_info, kind) == kind
+        assert parsed.dumps().count('%s="%s"' % (kind.upper(), kind)) == 1
+
+
+def test_shared_group_id_keeps_media_types_separate():
+    obj = m3u8.loads(
+        '#EXTM3U\n'
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="en",NAME="English",URI="a.m3u8"\n'
+        '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="en",NAME="English",URI="s.m3u8"\n'
+        '#EXT-X-STREAM-INF:BANDWIDTH=100,AUDIO="en"\nvideo.m3u8\n'
+    )
+    assert [m.type for m in obj.playlists[0].media] == ["AUDIO"]
+    assert 'SUBTITLES="en"' not in obj.dumps()
+
+
 def test_playlist_stream_info_contains_group_id_refs():
     obj = m3u8.M3U8(playlists.VARIANT_PLAYLIST_WITH_VIDEO_CC_SUBS_AND_AUDIO)
     assert len(obj.playlists) == 2

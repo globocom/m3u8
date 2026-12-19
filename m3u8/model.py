@@ -399,7 +399,10 @@ class M3U8:
         if self.is_variant:
             if self.media:
                 output.append(str(self.media))
-            output.append(str(self.playlists))
+            declared = {
+                (m.type.upper(), m.group_id) for m in self.media if m.type
+            }
+            output.append("\n".join(p._serialize(declared) for p in self.playlists))
             if self.iframe_playlists:
                 output.append(str(self.iframe_playlists))
             if self.image_playlists:
@@ -993,18 +996,30 @@ class Playlist(BasePathMixin):
             if not group_id:
                 continue
 
-            self.media += filter(lambda m: m.group_id == group_id, media)
+            self.media.extend(
+                m
+                for m in media
+                if m.group_id == group_id
+                and m.type
+                and m.type.upper() == media_type.upper()
+            )
 
     def __str__(self):
-        media_types = []
+        return self._serialize(())
+
+    def _serialize(self, declared):
+        groups = {}
         stream_inf = [str(self.stream_info)]
         for media in self.media:
-            if media.type in media_types:
-                continue
-            else:
-                media_types += [media.type]
-                media_type = media.type.upper()
-                stream_inf.append(f'{media_type}="{media.group_id}"')
+            groups.setdefault(media.type.upper(), media.group_id)
+
+        # Group references can be added after the playlist was parsed.
+        for kind in ("audio", "video", "subtitles"):
+            group_id = getattr(self.stream_info, kind)
+            if group_id and (kind.upper(), group_id) in declared:
+                groups.setdefault(kind.upper(), group_id)
+        for kind, group_id in groups.items():
+            stream_inf.append(f'{kind}="{group_id}"')
 
         return "#EXT-X-STREAM-INF:" + ",".join(stream_inf) + "\n" + self.uri
 
